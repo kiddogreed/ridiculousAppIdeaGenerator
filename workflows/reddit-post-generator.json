@@ -1,0 +1,239 @@
+$  cat > "c:/projects/2026/RedDtpostGenerator/workflows/reddit-post-generator.js
+on" << 'ENDJSON'
+> {
+>   "name": "Reddit Daily Post Generator - /r/ridiculousAppIdeas",
+>   "nodes": [
+>     {
+>       "parameters": {
+>         "rule": {
+>           "interval": [
+>             {
+>               "field": "cronExpression",
+>               "expression": "0 10 * * *"
+>             }
+>           ]
+>         }
+>       },
+>       "id": "aaa11111-0000-0000-0000-000000000001",
+>       "name": "Daily Trigger 10AM UTC",
+>       "type": "n8n-nodes-base.scheduleTrigger",
+>       "typeVersion": 1.2,
+>       "position": [240, 300],
+>       "notes": "Runs every day at 10:00 AM UTC. Edit the cron expression to ch
+ange the time."
+>     },
+>     {
+>       "parameters": {
+>         "jsCode": "const systemPrompt = 'You are a creative and humorous write
+r for the Reddit community /r/ridiculousAppIdeas. Your job is to come up with on
+e new ridiculous app idea per day. Return ONLY a valid raw JSON object with exac
+tly two string fields: \"title\" (max 280 characters, a funny catchy Reddit post
+ title) and \"body\" (3-4 paragraphs: a funny description, absurd use cases, fak
+e reviews, and a joke monetization plan). Do not use markdown code blocks in you
+r response. Return only the raw JSON.';\nconst userPrompt = 'Generate a brand ne
+w ridiculous app idea for today. The app should be technically possible to build
+ but completely unnecessary. Think: hyper-niche, absurdly over-engineered, or so
+lving a problem nobody has. Be creative, funny, and specific with made-up detail
+s.';\nconst payload = { model: 'gpt-4.1', messages: [{ role: 'system', content: 
+systemPrompt }, { role: 'user', content: userPrompt }], temperature: 0.95, max_t
+okens: 1000, response_format: { type: 'json_object' } };\nreturn [{ json: { payl
+oad: JSON.stringify(payload) } }];"
+>       },
+>       "id": "aaa00000-0000-0000-0000-000000000000",
+>       "name": "Build GPT Payload",
+>       "type": "n8n-nodes-base.code",
+>       "typeVersion": 2,
+>       "position": [480, 300]
+>     },
+>     {
+>       "parameters": {
+>         "method": "POST",
+>         "url": "https://models.inference.ai.azure.com/chat/completions",
+>         "sendHeaders": true,
+>         "headerParameters": {
+>           "parameters": [
+>             { "name": "Authorization", "value": "=Bearer {{ $env.GITHUB_TOKEN 
+}}" },
+>             { "name": "Content-Type", "value": "application/json" }
+>           ]
+>         },
+>         "sendBody": true,
+>         "contentType": "raw",
+>         "rawContentType": "application/json",
+>         "body": "={{ $json.payload }}"
+>       },
+>       "id": "aaa22222-0000-0000-0000-000000000002",
+>       "name": "Call GPT-4.1 via GitHub Models",
+>       "type": "n8n-nodes-base.httpRequest",
+>       "typeVersion": 4.2,
+>       "position": [720, 300]
+>     },
+>     {
+>       "parameters": {
+>         "jsCode": "const response = $input.first().json;\nif (!response.choice
+s || response.choices.length === 0) { throw new Error('No choices returned from 
+GPT-4.1. Response: ' + JSON.stringify(response)); }\nconst rawContent = response
+.choices[0].message.content;\nlet parsed;\ntry { parsed = JSON.parse(rawContent)
+; } catch (e) { parsed = { title: 'Ridiculous App Idea of the Day', body: rawCon
+tent }; }\nconst title = String(parsed.title || 'Ridiculous App Idea of the Day'
+).substring(0, 280);\nconst body = String(parsed.body || 'No description generat
+ed.');\nconsole.log('Generated title:', title);\nreturn [{ json: { title, body, 
+generated_at: new Date().toISOString() } }];"
+>       },
+>       "id": "aaa33333-0000-0000-0000-000000000003",
+>       "name": "Extract Post Title and Body",
+>       "type": "n8n-nodes-base.code",
+>       "typeVersion": 2,
+>       "position": [960, 300]
+>     },
+>     {
+>       "parameters": {
+>         "jsCode": "const clientId = $env.REDDIT_CLIENT_ID;\nconst clientSecret
+ = $env.REDDIT_CLIENT_SECRET;\nif (!clientId || !clientSecret) { throw new Error
+('Missing REDDIT_CLIENT_ID or REDDIT_CLIENT_SECRET in environment variables.'); 
+}\nconst credentials = Buffer.from(clientId + ':' + clientSecret).toString('base
+64');\nconst prevData = $input.first().json;\nreturn [{ json: { auth_header: 'Ba
+sic ' + credentials, title: prevData.title, body: prevData.body, generated_at: p
+revData.generated_at } }];"
+>       },
+>       "id": "aaa44444-0000-0000-0000-000000000004",
+>       "name": "Build Reddit Auth Header",
+>       "type": "n8n-nodes-base.code",
+>       "typeVersion": 2,
+>       "position": [1200, 300]
+>     },
+>     {
+>       "parameters": {
+>         "method": "POST",
+>         "url": "https://www.reddit.com/api/v1/access_token",
+>         "sendHeaders": true,
+>         "headerParameters": {
+>           "parameters": [
+>             { "name": "Authorization", "value": "={{ $json.auth_header }}" },
+>             { "name": "User-Agent", "value": "={{ 'n8n-reddit-bot/1.0 (by /u/'
+ + $env.REDDIT_USERNAME + ')' }}" }
+>           ]
+>         },
+>         "sendBody": true,
+>         "contentType": "form",
+>         "bodyParameters": {
+>           "parameters": [
+>             { "name": "grant_type", "value": "password" },
+>             { "name": "username", "value": "={{ $env.REDDIT_USERNAME }}" },
+>             { "name": "password", "value": "={{ $env.REDDIT_PASSWORD }}" }
+>           ]
+>         }
+>       },
+>       "id": "aaa55555-0000-0000-0000-000000000005",
+>       "name": "Get Reddit Access Token",
+>       "type": "n8n-nodes-base.httpRequest",
+>       "typeVersion": 4.2,
+>       "position": [1440, 300]
+>     },
+>     {
+>       "parameters": {
+>         "jsCode": "const tokenData = $input.first().json;\nif (!tokenData.acce
+ss_token) { throw new Error('Reddit login failed. Check REDDIT_USERNAME and REDD
+IT_PASSWORD. Response: ' + JSON.stringify(tokenData)); }\nconst postData = $('Ex
+tract Post Title and Body').first().json;\nconsole.log('Reddit token obtained. P
+osting to r/' + $env.SUBREDDIT);\nreturn [{ json: { access_token: tokenData.acce
+ss_token, title: postData.title, body: postData.body, generated_at: postData.gen
+erated_at } }];"
+>       },
+>       "id": "aaa66666-0000-0000-0000-000000000006",
+>       "name": "Validate Token and Prepare Post",
+>       "type": "n8n-nodes-base.code",
+>       "typeVersion": 2,
+>       "position": [1680, 300]
+>     },
+>     {
+>       "parameters": {
+>         "method": "POST",
+>         "url": "https://oauth.reddit.com/api/submit",
+>         "sendHeaders": true,
+>         "headerParameters": {
+>           "parameters": [
+>             { "name": "Authorization", "value": "=Bearer {{ $json.access_token
+ }}" },
+>             { "name": "User-Agent", "value": "={{ 'n8n-reddit-bot/1.0 (by /u/'
+ + $env.REDDIT_USERNAME + ')' }}" }
+>           ]
+>         },
+>         "sendBody": true,
+>         "contentType": "form",
+>         "bodyParameters": {
+>           "parameters": [
+>             { "name": "api_type", "value": "json" },
+>             { "name": "kind", "value": "self" },
+>             { "name": "sr", "value": "={{ $env.SUBREDDIT }}" },
+>             { "name": "title", "value": "={{ $json.title }}" },
+>             { "name": "text", "value": "={{ $json.body }}" },
+>             { "name": "resubmit", "value": "true" },
+>             { "name": "nsfw", "value": "false" },
+>             { "name": "spoiler", "value": "false" }
+>           ]
+>         }
+>       },
+>       "id": "aaa77777-0000-0000-0000-000000000007",
+>       "name": "Submit Post to Reddit",
+>       "type": "n8n-nodes-base.httpRequest",
+>       "typeVersion": 4.2,
+>       "position": [1920, 300]
+>     },
+>     {
+>       "parameters": {
+>         "jsCode": "const result = $input.first().json;\nconst errors = result?
+.json?.errors;\nif (errors && errors.length > 0) { throw new Error('Reddit submi
+ssion error: ' + JSON.stringify(errors)); }\nif (result?.json?.ratelimit) { thro
+w new Error('Reddit rate limit hit. Try again in: ' + result.json.ratelimit + ' 
+seconds.'); }\nconst postUrl = result?.json?.data?.url || 'URL not returned';\nc
+onst postId = result?.json?.data?.id || 'ID not returned';\nconsole.log('POST PU
+BLISHED:', postUrl);\nreturn [{ json: { success: true, post_url: postUrl, post_i
+d: postId, subreddit: $env.SUBREDDIT, posted_at: new Date().toISOString() } }];"
+>       },
+>       "id": "aaa88888-0000-0000-0000-000000000008",
+>       "name": "Confirm Success",
+>       "type": "n8n-nodes-base.code",
+>       "typeVersion": 2,
+>       "position": [2160, 300]
+>     },
+>     {
+>       "parameters": {
+>         "content": "## LIVE WORKFLOW — Posts to Reddit\n\n**Auth: Username + P
+assword (no refresh token needed!)**\n\nRequired in .env:\n- GITHUB_TOKEN\n- RED
+DIT_CLIENT_ID\n- REDDIT_CLIENT_SECRET\n- REDDIT_USERNAME\n- REDDIT_PASSWORD\n- S
+UBREDDIT=ridiculousAppIdeas",
+>         "height": 240,
+>         "width": 380
+>       },
+>       "id": "aaa99999-0000-0000-0000-000000000009",
+>       "name": "Sticky Note",
+>       "type": "n8n-nodes-base.stickyNote",
+>       "typeVersion": 1,
+>       "position": [240, 520]
+>     }
+>   ],
+>   "connections": {
+>     "Daily Trigger 10AM UTC": { "main": [[{ "node": "Build GPT Payload", "type
+": "main", "index": 0 }]] },
+>     "Build GPT Payload": { "main": [[{ "node": "Call GPT-4.1 via GitHub Models
+", "type": "main", "index": 0 }]] },
+>     "Call GPT-4.1 via GitHub Models": { "main": [[{ "node": "Extract Post Titl
+e and Body", "type": "main", "index": 0 }]] },
+>     "Extract Post Title and Body": { "main": [[{ "node": "Build Reddit Auth He
+ader", "type": "main", "index": 0 }]] },
+>     "Build Reddit Auth Header": { "main": [[{ "node": "Get Reddit Access Token
+", "type": "main", "index": 0 }]] },
+>     "Get Reddit Access Token": { "main": [[{ "node": "Validate Token and Prepa
+re Post", "type": "main", "index": 0 }]] },
+>     "Validate Token and Prepare Post": { "main": [[{ "node": "Submit Post to R
+eddit", "type": "main", "index": 0 }]] },
+>     "Submit Post to Reddit": { "main": [[{ "node": "Confirm Success", "type": 
+"main", "index": 0 }]] }
+>   },
+>   "active": false,
+>   "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+>   "pinData": {},
+>   "versionId": "livework-cccc-dddd-eeee-ffffffffffff"
+> }
+> ENDJSON

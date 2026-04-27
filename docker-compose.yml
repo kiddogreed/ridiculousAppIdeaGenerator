@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # ── Reddit Browser Poster (Playwright) ──────────────────────
+  # Posts to Reddit using browser automation — no API app needed.
+  # Only requires REDDIT_USERNAME and REDDIT_PASSWORD.
+  reddit-poster:
+    build: ./poster
+    container_name: reddit-browser-poster
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+    shm_size: '1gb'
+
+  # ── n8n Workflow Automation ──────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: reddit-post-generator-n8n
+    restart: unless-stopped
+    depends_on:
+      - reddit-poster
+    ports:
+      - "5678:5678"
+    environment:
+      # n8n core settings
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=${TIMEZONE:-UTC}
+
+      # Security
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-changeme123}
+
+      # Allow nodes to read environment variables
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+
+      # Allow built-in Node.js modules in Code nodes (fs for posts.json)
+      - NODE_FUNCTION_ALLOW_BUILTIN=fs,path
+
+      # Execution settings
+      - EXECUTIONS_DATA_SAVE_ON_SUCCESS=all
+      - EXECUTIONS_DATA_SAVE_ON_ERROR=all
+      - EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS=true
+
+      # Credentials
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - REDDIT_USERNAME=${REDDIT_USERNAME}
+      - REDDIT_PASSWORD=${REDDIT_PASSWORD}
+      - SUBREDDIT=${SUBREDDIT:-ridiculousAppIdeas}
+
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/home/node/workflows:ro
+      - ./output:/home/node/output
+
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  n8n_data:
+    driver: local

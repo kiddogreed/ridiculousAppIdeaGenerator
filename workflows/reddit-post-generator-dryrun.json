@@ -1,0 +1,122 @@
+{
+  "name": "Reddit Post Generator — DRY RUN (saves to file, no Reddit needed)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "ddd11111-0000-0000-0000-000000000001",
+      "name": "Daily Trigger 10AM UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "notes": "Runs every day at 10:00 AM UTC. Change the cron to adjust timing."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the GitHub Models API request body as a plain string.\n// This avoids n8n double-encoding issues with JSON.stringify in HTTP node expressions.\nconst systemPrompt = 'You are a creative and humorous writer for the Reddit community /r/ridiculousAppIdeas. Your job is to come up with one new ridiculous app idea per day. Return ONLY a valid raw JSON object with exactly two string fields: \"title\" (max 280 characters, a funny catchy Reddit post title) and \"body\" (3-4 paragraphs: a funny description, absurd use cases, fake reviews, and a joke monetization plan). Do not use markdown code blocks in your response. Return only the raw JSON.';\nconst userPrompt = 'Generate a brand new ridiculous app idea for today. The app should be technically possible to build but completely unnecessary. Think: hyper-niche, absurdly over-engineered, or solving a problem nobody has. Be creative, funny, and specific with made-up details.';\n\nconst payload = {\n  model: 'gpt-4.1',\n  messages: [\n    { role: 'system', content: systemPrompt },\n    { role: 'user', content: userPrompt }\n  ],\n  temperature: 0.95,\n  max_tokens: 1000,\n  response_format: { type: 'json_object' }\n};\n\nreturn [{ json: { payload: JSON.stringify(payload) } }];"
+      },
+      "id": "ddd00000-0000-0000-0000-000000000000",
+      "name": "Build API Request Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://models.inference.ai.azure.com/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.GITHUB_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}"
+      },
+      "id": "ddd22222-0000-0000-0000-000000000002",
+      "name": "Call GPT-4.1 via GitHub Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the AI response from GPT-4.1\nconst response = $input.first().json;\n\nif (!response.choices || response.choices.length === 0) {\n  throw new Error('No choices returned from GPT-4.1. Response: ' + JSON.stringify(response));\n}\n\nconst rawContent = response.choices[0].message.content;\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawContent);\n} catch (e) {\n  console.log('JSON parse failed, using raw content as fallback.');\n  parsed = {\n    title: 'Ridiculous App Idea of the Day',\n    body: rawContent\n  };\n}\n\nconst title = String(parsed.title || 'Ridiculous App Idea of the Day').substring(0, 280);\nconst body = String(parsed.body || 'No description generated.');\n\nconsole.log('Generated title:', title);\n\nreturn [{\n  json: {\n    title,\n    body,\n    generated_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "ddd33333-0000-0000-0000-000000000003",
+      "name": "Extract Post Title and Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// DRY RUN: Read existing posts from file, append new post, write back.\n// File location inside container: /home/node/output/posts.json\n// This maps to ./output/posts.json on your Windows host.\n\nconst fs = require('fs');\nconst path = '/home/node/output/posts.json';\n\nconst newPost = $input.first().json;\n\n// Read current posts array (or start fresh if file is empty/missing)\nlet posts = [];\ntry {\n  const raw = fs.readFileSync(path, 'utf8').trim();\n  if (raw && raw !== '[]') {\n    posts = JSON.parse(raw);\n  }\n} catch (e) {\n  console.log('Starting fresh posts file.');\n  posts = [];\n}\n\n// Add the new post at the beginning (newest first)\nconst entry = {\n  id: posts.length + 1,\n  generated_at: newPost.generated_at,\n  status: 'draft',\n  title: newPost.title,\n  body: newPost.body\n};\nposts.unshift(entry);\n\n// Write back to file\nfs.writeFileSync(path, JSON.stringify(posts, null, 2), 'utf8');\n\nconsole.log('=== DRY RUN: Post saved to file ===');\nconsole.log('Total posts saved so far:', posts.length);\nconsole.log('Title:', newPost.title);\n\nreturn [{\n  json: {\n    success: true,\n    mode: 'DRY RUN — saved to file (not posted to Reddit)',\n    post_id: entry.id,\n    total_saved: posts.length,\n    file: path,\n    title: newPost.title,\n    generated_at: newPost.generated_at,\n    note: 'Import the live workflow (reddit-post-generator.json) once you have Reddit credentials.'\n  }\n}];"
+      },
+      "id": "ddd44444-0000-0000-0000-000000000004",
+      "name": "Save Post to File (Dry Run)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "content": "## DRY RUN WORKFLOW\n\nThis workflow generates posts with GPT-4.1 **without posting to Reddit**.\nGenerated posts are saved to:\n\n`./output/posts.json`  (on your Windows machine)\n\n**You only need `GITHUB_TOKEN` in your .env.**\nNo Reddit credentials required.\n\n---\n\nOnce you have Reddit credentials:\n1. Import `reddit-post-generator.json` (the live workflow)\n2. Activate that workflow instead of this one\n3. The saved drafts in `posts.json` are for review only",
+        "height": 300,
+        "width": 420
+      },
+      "id": "ddd55555-0000-0000-0000-000000000005",
+      "name": "Sticky Note - Dry Run Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [240, 520]
+    }
+  ],
+  "connections": {
+    "Daily Trigger 10AM UTC": {
+      "main": [
+        [{ "node": "Build API Request Body", "type": "main", "index": 0 }]
+      ]
+    },
+    "Build API Request Body": {
+      "main": [
+        [{ "node": "Call GPT-4.1 via GitHub Models", "type": "main", "index": 0 }]
+      ]
+    },
+    "Call GPT-4.1 via GitHub Models": {
+      "main": [
+        [{ "node": "Extract Post Title and Body", "type": "main", "index": 0 }]
+      ]
+    },
+    "Extract Post Title and Body": {
+      "main": [
+        [{ "node": "Save Post to File (Dry Run)", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "versionId": "dryrun00-cccc-dddd-eeee-ffffffffffff"
+}

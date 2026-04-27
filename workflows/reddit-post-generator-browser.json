@@ -1,0 +1,129 @@
+{
+  "name": "Reddit Post Generator — BROWSER (no API app needed)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "brw11111-0000-0000-0000-000000000001",
+      "name": "Daily Trigger 10AM UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const systemPrompt = 'You are a creative and humorous writer for the Reddit community /r/ridiculousAppIdeas. Your job is to come up with one new ridiculous app idea per day. Return ONLY a valid raw JSON object with exactly two string fields: \"title\" (max 280 characters, a funny catchy Reddit post title) and \"body\" (3-4 paragraphs: a funny description, absurd use cases, fake reviews, and a joke monetization plan). Do not use markdown code blocks in your response. Return only the raw JSON.';\nconst userPrompt = 'Generate a brand new ridiculous app idea for today. The app should be technically possible to build but completely unnecessary. Think: hyper-niche, absurdly over-engineered, or solving a problem nobody has. Be creative, funny, and specific with made-up details.';\nconst payload = { model: 'gpt-4.1', messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }], temperature: 0.95, max_tokens: 1000, response_format: { type: 'json_object' } };\nreturn [{ json: { payload: JSON.stringify(payload) } }];"
+      },
+      "id": "brw00000-0000-0000-0000-000000000000",
+      "name": "Build GPT Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://models.inference.ai.azure.com/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.GITHUB_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}"
+      },
+      "id": "brw22222-0000-0000-0000-000000000002",
+      "name": "Call GPT-4.1 via GitHub Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nif (!response.choices || response.choices.length === 0) { throw new Error('No choices from GPT-4.1: ' + JSON.stringify(response)); }\nconst rawContent = response.choices[0].message.content;\nlet parsed;\ntry { parsed = JSON.parse(rawContent); } catch (e) { parsed = { title: 'Ridiculous App Idea of the Day', body: rawContent }; }\nconst title = String(parsed.title || 'Ridiculous App Idea of the Day').substring(0, 280);\nconst body = String(parsed.body || 'No description generated.');\nconsole.log('Generated title:', title);\nreturn [{ json: { title, body, generated_at: new Date().toISOString() } }];"
+      },
+      "id": "brw33333-0000-0000-0000-000000000003",
+      "name": "Extract Post Title and Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the request body for the reddit-poster browser service\nconst post = $input.first().json;\nconst requestBody = {\n  title: post.title,\n  body: post.body,\n  subreddit: $env.SUBREDDIT || 'ridiculousAppIdeas',\n  username: $env.REDDIT_USERNAME,\n  password: $env.REDDIT_PASSWORD\n};\nif (!requestBody.username || !requestBody.password) {\n  throw new Error('Missing REDDIT_USERNAME or REDDIT_PASSWORD in environment variables.');\n}\nreturn [{ json: { requestBody: JSON.stringify(requestBody), title: post.title, generated_at: post.generated_at } }];"
+      },
+      "id": "brw44444-0000-0000-0000-000000000004",
+      "name": "Build Poster Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://reddit-poster:3001/post",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.requestBody }}"
+      },
+      "id": "brw55555-0000-0000-0000-000000000005",
+      "name": "Post to Reddit via Browser",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nif (!result.success) {\n  throw new Error('Browser poster failed: ' + (result.error || JSON.stringify(result)));\n}\nconsole.log('=== POST PUBLISHED ===');\nconsole.log('URL:', result.post_url);\nreturn [{ json: { success: true, post_url: result.post_url, subreddit: result.subreddit, posted_at: result.posted_at } }];"
+      },
+      "id": "brw66666-0000-0000-0000-000000000006",
+      "name": "Confirm Success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 300]
+    },
+    {
+      "parameters": {
+        "content": "## BROWSER WORKFLOW\n**No Reddit API app needed!**\n\nUses Playwright to log into Reddit\nas a normal user and post.\n\nRequired in .env:\n- `GITHUB_TOKEN`\n- `REDDIT_USERNAME`\n- `REDDIT_PASSWORD`\n- `SUBREDDIT=ridiculousAppIdeas`\n\nThe `reddit-poster` Docker service\nmust be running (docker compose up).",
+        "height": 260,
+        "width": 340
+      },
+      "id": "brw77777-0000-0000-0000-000000000007",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [240, 520]
+    }
+  ],
+  "connections": {
+    "Daily Trigger 10AM UTC": { "main": [[{ "node": "Build GPT Payload", "type": "main", "index": 0 }]] },
+    "Build GPT Payload": { "main": [[{ "node": "Call GPT-4.1 via GitHub Models", "type": "main", "index": 0 }]] },
+    "Call GPT-4.1 via GitHub Models": { "main": [[{ "node": "Extract Post Title and Body", "type": "main", "index": 0 }]] },
+    "Extract Post Title and Body": { "main": [[{ "node": "Build Poster Request", "type": "main", "index": 0 }]] },
+    "Build Poster Request": { "main": [[{ "node": "Post to Reddit via Browser", "type": "main", "index": 0 }]] },
+    "Post to Reddit via Browser": { "main": [[{ "node": "Confirm Success", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "pinData": {},
+  "versionId": "browser0-cccc-dddd-eeee-ffffffffffff"
+}

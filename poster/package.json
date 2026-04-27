@@ -1,0 +1,13 @@
+{
+  "name": "reddit-browser-poster",
+  "version": "1.0.0",
+  "description": "Headless browser service to post to Reddit without API credentials",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "playwright": "^1.44.0"
+  }
+}

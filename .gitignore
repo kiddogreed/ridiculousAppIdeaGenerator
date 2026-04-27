@@ -1,0 +1,25 @@
+# Environment files — NEVER commit these
+.env
+*.env.local
+*.env.production
+
+# n8n local data
+n8n_data/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor files
+.vscode/settings.json
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
